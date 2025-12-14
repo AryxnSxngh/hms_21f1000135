@@ -1,0 +1,314 @@
+openapi: 3.0.0
+info:
+  title: Hospital Management System API
+  description: API for managing hospital appointments, doctors, patients, and async jobs.
+  version: 1.0.0
+servers:
+  - url: http://127.0.0.1:5000
+    description: Local Development Server
+
+components:
+  securitySchemes:
+    ApiKeyAuth:
+      type: apiKey
+      in: header
+      name: Authentication-Token
+
+security:
+  - ApiKeyAuth: []
+
+paths:
+  # --- Authentication ---
+  /api/register:
+    post:
+      summary: Register a new Patient
+      tags: [Auth]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                email: {type: string}
+                password: {type: string}
+                name: {type: string}
+                contact_info: {type: string}
+      responses:
+        201:
+          description: User registered successfully
+
+  /api/login:
+    post:
+      summary: Login user and get token
+      tags: [Auth]
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                email: {type: string}
+                password: {type: string}
+      responses:
+        200:
+          description: Login successful
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  auth_token: {type: string}
+                  role: {type: string}
+                  user_id: {type: integer}
+
+  # --- Admin Routes ---
+  /api/admin/stats:
+    get:
+      summary: Get dashboard statistics
+      tags: [Admin]
+      responses:
+        200:
+          description: Count of doctors, patients, and appointments
+
+  /api/admin/doctors:
+    get:
+      summary: Get all doctors (Searchable)
+      tags: [Admin]
+      parameters:
+        - in: query
+          name: q
+          schema:
+            type: string
+          description: Search term for name, email, or department
+      responses:
+        200:
+          description: List of doctors
+    post:
+      summary: Add a new doctor
+      tags: [Admin]
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                name: {type: string}
+                email: {type: string}
+                password: {type: string}
+                department_id: {type: integer}
+      responses:
+        201:
+          description: Doctor created
+
+  /api/admin/doctors/{id}/blacklist:
+    post:
+      summary: Blacklist (Soft Delete) a doctor
+      tags: [Admin]
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: {type: integer}
+      responses:
+        200:
+          description: Doctor blacklisted
+
+  /api/admin/doctors/{id}/unblock:
+    post:
+      summary: Unblock a doctor
+      tags: [Admin]
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: {type: integer}
+      responses:
+        200:
+          description: Doctor unblocked
+
+  /api/admin/departments:
+    post:
+      summary: Create a new department
+      tags: [Admin]
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                name: {type: string}
+                description: {type: string}
+      responses:
+        201:
+          description: Department created
+
+  # --- Doctor Routes ---
+  /api/doctor/appointments:
+    get:
+      summary: Get assigned appointments for logged-in doctor
+      tags: [Doctor]
+      responses:
+        200:
+          description: List of appointments
+
+  /api/doctor/availability:
+    post:
+      summary: Add availability slot
+      tags: [Doctor]
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                date: {type: string, format: date}
+                start_time: {type: string}
+                end_time: {type: string}
+      responses:
+        201:
+          description: Slot added
+
+  /api/doctor/appointments/{id}/complete:
+    post:
+      summary: Mark appointment as complete and add treatment
+      tags: [Doctor]
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: {type: integer}
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                diagnosis: {type: string}
+                prescription: {type: string}
+                notes: {type: string}
+      responses:
+        200:
+          description: Appointment completed
+
+  /api/doctor/appointments/{id}/cancel:
+    post:
+      summary: Cancel an appointment
+      tags: [Doctor]
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: {type: integer}
+      responses:
+        200:
+          description: Appointment cancelled and slot freed
+
+  /api/doctor/patients/{id}/history:
+    get:
+      summary: Get treatment history for a specific patient
+      tags: [Doctor]
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: {type: integer}
+      responses:
+        200:
+          description: List of past treatments
+
+  # --- Patient Routes ---
+  /api/patient/departments:
+    get:
+      summary: List all departments
+      tags: [Patient]
+      responses:
+        200:
+          description: List of departments (Cached)
+
+  /api/patient/departments/{id}/doctors:
+    get:
+      summary: List doctors in a department
+      tags: [Patient]
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: {type: integer}
+      responses:
+        200:
+          description: List of doctors (Cached)
+
+  /api/patient/doctors/{id}/availability:
+    get:
+      summary: Get available slots for a doctor
+      tags: [Patient]
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: {type: integer}
+      responses:
+        200:
+          description: List of available slots
+
+  /api/patient/appointments/book:
+    post:
+      summary: Book an appointment slot
+      tags: [Patient]
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                slot_id: {type: integer}
+      responses:
+        201:
+          description: Booking successful
+
+  /api/patient/appointments/{id}/cancel:
+    post:
+      summary: Cancel an appointment (Patient)
+      tags: [Patient]
+      description: Allowed only if > 4 hours before appointment.
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: {type: integer}
+      responses:
+        200:
+          description: Appointment cancelled
+
+  /api/patient/export:
+    post:
+      summary: Trigger CSV Export (Async Job)
+      tags: [Patient]
+      responses:
+        200:
+          description: Export job started, email will be sent.
+
+  /api/patient/profile:
+    get:
+      summary: Get patient profile
+      tags: [Patient]
+      responses:
+        200:
+          description: Patient details
+    put:
+      summary: Update patient profile
+      tags: [Patient]
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                name: {type: string}
+                contact_info: {type: string}
+      responses:
+        200:
+          description: Profile updated
